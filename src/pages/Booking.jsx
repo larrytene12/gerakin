@@ -1,173 +1,406 @@
-import { useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useState, useEffect } from "react"
+import { useNavigate, useLocation } from "react-router-dom"
+import { useQuery, useMutation } from "convex/react"
+import { api } from "../../convex/_generated/api"
 
-const s = {
-  card:{ background:"#fff",border:"1px solid #e5e7eb",borderRadius:12,padding:14,marginBottom:10 },
-  title:{ fontWeight:500,fontSize:14,marginBottom:10,color:"#111" },
-  muted:{ fontSize:12,color:"#6b7280" },
-  badge:{ display:"inline-flex",alignItems:"center",fontSize:11,padding:"2px 8px",borderRadius:12,fontWeight:500 },
-  btnPrimary:{ background:"#1D9E75",color:"#fff",border:"none",borderRadius:10,padding:"10px 0",fontSize:13,fontWeight:500,cursor:"pointer",width:"100%" },
-  btnOutline:{ background:"transparent",color:"#111",border:"1px solid #e5e7eb",borderRadius:10,padding:"10px 0",fontSize:13,cursor:"pointer",flex:1 },
-  input:{ width:"100%",padding:"9px 12px",fontSize:13,border:"1px solid #e5e7eb",borderRadius:10,marginBottom:10,outline:"none",boxSizing:"border-box" },
-}
+const SESSION_TYPES = ["Personal Training", "Group Training", "Online Coaching"]
 
-const TRAINERS = [
-  { id:1, name:"Andika Nugroho", init:"AN", bg:"#E1F5EE", col:"#085041", spec:"Strength · Bodybuilding · Powerlifting", rating:4.9, price:150000, match:98 },
-  { id:2, name:"Budi Santoso",   init:"BS", bg:"#E6F1FB", col:"#0C447C", spec:"CrossFit · Functional · HIIT",          rating:4.7, price:130000, match:82 },
-  { id:3, name:"Citra Dewi",     init:"CD", bg:"#FAEEDA", col:"#633806", spec:"Yoga · Pilates · Flexibility",          rating:4.8, price:120000, match:65 },
+const SLOTS = [
+  { time: "07:00", period: "morning" }, { time: "08:30", period: "morning" },
+  { time: "10:00", period: "morning" }, { time: "11:30", period: "morning" },
+  { time: "13:00", period: "afternoon" }, { time: "14:30", period: "afternoon" },
+  { time: "16:00", period: "afternoon" }, { time: "17:30", period: "evening" },
+  { time: "19:00", period: "evening" }, { time: "20:30", period: "evening" },
 ]
 
-const SLOTS = ["06:00","07:00","08:00","09:00","10:00","11:00","13:00","14:00","15:00","16:00","17:00","18:00","19:00"]
-const TAKEN = ["06:00","10:00","15:00","18:00"]
+const DAYS_LABELS = ["MIN", "SEN", "SEL", "RAB", "KAM", "JUM", "SAB"]
 
-export default function Booking() {
+const GOAL_MAP = {
+  muscle_gain: ["Strength", "Bodybuilding", "Powerlifting"],
+  weight_loss: ["HIIT", "Cardio", "Boxing"],
+  endurance: ["Running", "Cardio", "HIIT"],
+  flexibility: ["Yoga", "Pilates", "Flexibility"]
+}
+
+function getWeekDays() {
+  const days = []
+  const today = new Date()
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(today)
+    d.setDate(today.getDate() + i)
+    days.push({
+      date: d.getDate(),
+      month: d.toLocaleString("id-ID", { month: "short" }).toUpperCase(),
+      dayShort: DAYS_LABELS[d.getDay()],
+      fullDate: d.toISOString().split("T")[0],
+    })
+  }
+  return days
+}
+
+export default function Booking({ user }) {
   const navigate = useNavigate()
-  const [step, setStep]             = useState(1)
-  const [trainer, setTrainer]       = useState(TRAINERS[0])
-  const [date, setDate]             = useState("")
-  const [slot, setSlot]             = useState("07:00")
-  const [duration, setDuration]     = useState(60)
-  const [notes, setNotes]           = useState("")
+  const location = useLocation()
+  const trainerIdFromState = location.state?.trainerId
 
-  const StepDots = () => (
-    <div style={{display:"flex",gap:5,marginBottom:16}}>
-      {[1,2,3].map(n=>(
-        <div key={n} style={{
-          height:4,flex: step===n ? 2 : 1,borderRadius:2,
-          background: step>=n ? "#1D9E75" : "#e5e7eb",
-          transition:"all .2s"
-        }}/>
-      ))}
+  const trainers = useQuery(api.trainers.getActiveTrainers) || []
+  const create = useMutation(api.booking.createBooking)
+
+  const [selectedTrainer, setSelectedTrainer] = useState(null)
+  const [selectedDayIdx, setSelectedDayIdx] = useState(0)
+  const [selectedSlot, setSelectedSlot] = useState("")
+  const [sessionType, setSessionType] = useState(SESSION_TYPES[0])
+  const [notes, setNotes] = useState("")
+  const [done, setDone] = useState(false)
+  const [loading, setLoading] = useState(false)
+
+  // AI Recommendation Logic
+  const recommendedTrainers = trainers.filter(t =>
+    t.specialization.some(spec => GOAL_MAP[user?.fitnessGoal]?.includes(spec))
+  ).slice(0, 3)
+
+  useEffect(() => {
+    if (trainerIdFromState && trainers.length > 0) {
+      const found = trainers.find(t => t._id === trainerIdFromState)
+      if (found) setSelectedTrainer(found)
+    } else if (!selectedTrainer && recommendedTrainers.length > 0) {
+      setSelectedTrainer(recommendedTrainers[0])
+    } else if (!selectedTrainer && trainers.length > 0) {
+      setSelectedTrainer(trainers[0])
+    }
+  }, [trainers, trainerIdFromState, recommendedTrainers])
+
+  const weekDays = getWeekDays()
+  const selectedDay = weekDays[selectedDayIdx]
+  const total = selectedTrainer?.pricePerSession || 150000
+
+  const handleConfirm = async () => {
+    if (!selectedSlot || !selectedTrainer) return
+    setLoading(true)
+    try {
+      await create({
+        userId: user._id || user.id,
+        trainerId: selectedTrainer._id,
+        date: selectedDay.fullDate,
+        timeSlot: selectedSlot,
+        duration: 90,
+        sessionType: sessionType,
+        notes: notes,
+        price: total
+      })
+      setDone(true)
+    } catch (err) {
+      alert("Gagal melakukan booking: " + err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  if (done) return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "70vh" }}>
+      <div style={{
+        textAlign: "center",
+        background: "#fff",
+        padding: "60px 40px",
+        borderRadius: 24,
+        boxShadow: "0 20px 50px rgba(27,38,79,0.1)",
+        maxWidth: 480
+      }}>
+        <div style={{
+          width: 80, height: 80, borderRadius: "50%",
+          background: "var(--accent)", color: "#000",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          margin: "0 auto 24px", fontSize: 40
+        }}>⚡</div>
+        <h2 style={{ fontWeight: 900, fontSize: 32, letterSpacing: -1, marginBottom: 12, color: "var(--primary)" }}>BOOKING BERHASIL!</h2>
+        <p style={{ color: "var(--muted)", fontSize: 16, lineHeight: 1.6, marginBottom: 32 }}>
+          Latihan Anda dengan <strong style={{ color: "var(--text)" }}>{selectedTrainer?.name}</strong> telah dijadwalkan. Kami menyesuaikan ini dengan habit performa Anda.
+        </p>
+        <div style={{ background: "#F1F5F9", padding: 20, borderRadius: 12, marginBottom: 32, textAlign: "left" }}>
+          <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 700, textTransform: "uppercase", marginBottom: 8 }}>Ringkasan Sesi Elite:</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>
+              <div style={{ fontSize: 11, color: "var(--muted)" }}>Tanggal</div>
+              <div style={{ fontWeight: 800 }}>{selectedDay.date} {selectedDay.month} 2026</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 11, color: "var(--muted)" }}>Waktu</div>
+              <div style={{ fontWeight: 800 }}>{selectedSlot} WIB</div>
+            </div>
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 12 }}>
+          <button className="btn btn-outline btn-full" onClick={() => { setDone(false); setSelectedSlot("") }}>Booking Baru</button>
+          <button className="btn btn-primary btn-full" onClick={() => navigate("/dashboard")}>Ke Dashboard</button>
+        </div>
+      </div>
     </div>
   )
 
-  // Step 1: Pilih trainer
-  if (step===1) return (
-    <div>
-      <StepDots/>
-      <div style={s.title}>Pilih trainer</div>
-      <div style={{background:"#E1F5EE",borderRadius:8,padding:"10px 12px",display:"flex",gap:8,marginBottom:12}}>
-        <div style={{width:22,height:22,borderRadius:"50%",background:"#1D9E75",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="white"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+  return (
+    <div style={{ paddingBottom: 100 }}>
+      <div style={{ marginBottom: 40, display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
+        <div>
+          <h1 style={{ fontSize: 40, fontWeight: 900, lineHeight: 1, letterSpacing: -1 }}>
+            JADWALKAN<br />
+            <span style={{ color: "var(--accent-blue)" }}>OPTIMALISASI TUBUH</span>
+          </h1>
+          <div style={{ width: 60, height: 6, background: "var(--accent)", marginTop: 16, borderRadius: 3 }} />
         </div>
-        <div style={{fontSize:12,color:"#085041"}}>Diurutkan berdasarkan kecocokan goal <b>Muscle Gain</b></div>
+        <div style={{
+          background: "rgba(212,255,0,0.1)", padding: "12px 20px", borderRadius: 12,
+          border: "1px solid rgba(212,255,0,0.3)", textAlign: "right"
+        }}>
+          <div style={{ fontSize: 9, fontWeight: 900, color: "var(--primary)", letterSpacing: 1 }}>HABIT ANALYTICS</div>
+          <div style={{ fontSize: 13, fontWeight: 800 }}>Target: {user?.fitnessGoal?.replace("_", " ").toUpperCase()}</div>
+          <div style={{ fontSize: 11, color: "var(--muted)", fontWeight: 600 }}>Waktu Favorit: {user?.preferredTime?.toUpperCase()}</div>
+        </div>
       </div>
 
-      {TRAINERS.map(t=>(
-        <div key={t.id} onClick={()=>setTrainer(t)} style={{
-          background:"#fff",borderRadius:12,padding:12,marginBottom:8,cursor:"pointer",
-          border: trainer.id===t.id ? "2px solid #1D9E75" : "1px solid #e5e7eb",
-          transition:"border-color .15s"
-        }}>
-          <div style={{display:"flex",gap:10,alignItems:"flex-start"}}>
-            <div style={{width:40,height:40,borderRadius:"50%",background:t.bg,color:t.col,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:500,flexShrink:0}}>{t.init}</div>
-            <div style={{flex:1}}>
-              <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
-                <div style={{fontSize:13,fontWeight:500,color:"#111"}}>{t.name}</div>
-                <span style={{...s.badge,background:t.match>=90?"#E1F5EE":t.match>=80?"#E6F1FB":"#FAEEDA",color:t.match>=90?"#085041":t.match>=80?"#0C447C":"#633806"}}>{t.match}% cocok</span>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: 32, alignItems: "start" }}>
+        {/* Main Content */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+
+          {/* Trainer Selector Overlay with AI Magic */}
+          <div className="card" style={{ border: "none", background: "linear-gradient(135deg, #fff 0%, #F8FAFC 100%)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+              <div style={{ fontSize: 10, fontWeight: 800, color: "var(--muted)", textTransform: "uppercase", letterSpacing: 1 }}>
+                REKOMENDASI PELATIH UNTUK ANDA
               </div>
-              <div style={{...s.muted,margin:"3px 0"}}>{t.spec}</div>
-              <div style={{display:"flex",alignItems:"center",gap:6}}>
-                <span style={{color:"#EF9F27",fontSize:11}}>{"★".repeat(Math.floor(t.rating))}</span>
-                <span style={s.muted}>{t.rating} · Rp {t.price.toLocaleString("id-ID")}/sesi</span>
+              <span style={{ fontSize: 10, fontWeight: 900, color: "var(--accent-blue)" }}>BERBASIS TARGET & LEVEL</span>
+            </div>
+
+            <div style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 10 }}>
+              {trainers.map(t => {
+                const isRecommended = recommendedTrainers.some(rt => rt._id === t._id)
+                return (
+                  <button
+                    key={t._id}
+                    onClick={() => setSelectedTrainer(t)}
+                    style={{
+                      minWidth: 150,
+                      padding: "20px 16px",
+                      borderRadius: 16,
+                      border: selectedTrainer?._id === t._id ? "2.5px solid var(--primary)" : "1.1px solid var(--border)",
+                      background: selectedTrainer?._id === t._id ? "#fff" : "transparent",
+                      cursor: "pointer",
+                      textAlign: "center",
+                      transition: "all 0.2s ease",
+                      position: "relative",
+                      boxShadow: selectedTrainer?._id === t._id ? "0 10px 25px rgba(27,38,79,0.1)" : "none"
+                    }}
+                  >
+                    {isRecommended && (
+                      <div style={{
+                        position: "absolute", top: -8, left: "50%", transform: "translateX(-50%)",
+                        background: "var(--accent)", color: "#000", fontSize: 8, fontWeight: 900,
+                        padding: "3px 8px", borderRadius: 4, whiteSpace: "nowrap", border: "1.5px solid #fff"
+                      }}>PERSONAL MATCH</div>
+                    )}
+                    <div style={{
+                      width: 56, height: 56, borderRadius: "50%", margin: "0 auto 12px",
+                      background: isRecommended ? "var(--primary)" : "#E2E8F0",
+                      color: isRecommended ? "var(--accent)" : "var(--muted)",
+                      display: "flex", alignItems: "center", justifyContent: "center",
+                      fontSize: 16, fontWeight: 900
+                    }}>
+                      {(t.name || "Trainer").split(" ").filter(Boolean).map(n => n[0]).join("").toUpperCase()}
+                    </div>
+                    <div style={{ fontSize: 14, fontWeight: 800, color: "var(--text)", marginBottom: 4 }}>{(t.name || "T").split(" ")[0]}</div>
+                    <div style={{ fontSize: 10, color: "var(--muted)", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 4 }}>
+                      <span style={{ color: "#F59E0B" }}>★</span> {t.rating}
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24 }}>
+            {/* Calendar Widget */}
+            <div className="card" style={{ border: "none" }}>
+              <div style={{ fontSize: 10, fontWeight: 800, color: "var(--muted)", textTransform: "uppercase", letterSpacing: 1, marginBottom: 20 }}>
+                PILIH TANGGAL LATIHAN
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 8 }}>
+                {weekDays.map((d, i) => (
+                  <button
+                    key={i}
+                    onClick={() => setSelectedDayIdx(i)}
+                    style={{
+                      aspectRatio: "1/1.2",
+                      borderRadius: 12,
+                      border: "none",
+                      background: selectedDayIdx === i ? "var(--primary)" : "#F1F5F9",
+                      color: selectedDayIdx === i ? "#fff" : "var(--text)",
+                      padding: "12px 0",
+                      cursor: "pointer",
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      transition: "all 0.15s"
+                    }}
+                  >
+                    <div style={{ fontSize: 10, fontWeight: 700, opacity: selectedDayIdx === i ? 0.7 : 0.4 }}>{d.dayShort}</div>
+                    <div style={{ fontSize: 20, fontWeight: 900 }}>{d.date}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Time Slot Widget with Smart Highlighting */}
+            <div className="card" style={{ border: "none" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+                <div style={{ fontSize: 10, fontWeight: 800, color: "var(--muted)", textTransform: "uppercase", letterSpacing: 1 }}>
+                  WAKTU TERSEDIA
+                </div>
+                {user?.preferredTime && (
+                  <span style={{ fontSize: 9, fontWeight: 900, color: "var(--success)" }}>HABIT: {user.preferredTime.toUpperCase()}</span>
+                )}
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                {SLOTS.map(s => {
+                  const isPreferred = s.period === user?.preferredTime
+                  return (
+                    <button
+                      key={s.time}
+                      onClick={() => setSelectedSlot(s.time)}
+                      style={{
+                        padding: "12px 16px",
+                        borderRadius: 10,
+                        border: selectedSlot === s.time ? "2px solid var(--primary)" :
+                          isPreferred ? "1.5px dashed var(--success)" : "1px solid var(--border)",
+                        background: selectedSlot === s.time ? "#E2E8F0" :
+                          isPreferred ? "rgba(34, 197, 94, 0.05)" : "#fff",
+                        color: "var(--text)",
+                        fontSize: 13,
+                        fontWeight: 800,
+                        cursor: "pointer",
+                        position: "relative",
+                        transition: "all 0.15s"
+                      }}
+                    >
+                      {s.time}
+                      {isPreferred && !selectedSlot && (
+                        <div style={{
+                          position: "absolute", top: -6, right: -4,
+                          width: 8, height: 8, borderRadius: "50%",
+                          background: "var(--success)", border: "2px solid #fff"
+                        }} />
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Habit-Based Guidelines */}
+          <div className="card" style={{ background: "#0A0F1E", color: "#fff", border: "none", padding: "32px", position: "relative", overflow: "hidden" }}>
+            <div style={{ position: "absolute", top: -20, right: -20, opacity: 0.1, transform: "rotate(15deg)" }}>
+              <svg width="120" height="120" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z" /><path d="M13 7h-2v2h2V7zm0 4h-2v6h2v-6z" /></svg>
+            </div>
+            <h3 style={{ fontSize: 18, fontWeight: 900, marginBottom: 20, color: "var(--accent)" }}>AI PRE-SESSION INSIGHTS</h3>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 32 }}>
+              <div style={{ display: "flex", gap: 16 }}>
+                <div style={{ color: "var(--accent-blue)", fontSize: 24 }}>💧</div>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 800 }}>Nutrisi Habit</div>
+                  <div style={{ fontSize: 12, color: "rgba(255,255,255,0.5)", marginTop: 4 }}>
+                    {user?.fitnessGoal === "muscle_gain" ? "Konsumsi 25g protein 2 jam sebelum sesi." : "Latihan dalam keadaan perut kosong untuk pembakaran lemak maksimal."}
+                  </div>
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 16 }}>
+                <div style={{ color: "var(--success)", fontSize: 24 }}>🧠</div>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 800 }}>Mental Prep</div>
+                  <div style={{ fontSize: 12, color: "rgba(255,255,255,0.5)", marginTop: 4 }}>
+                    Visualisasikan target {user?.fitnessGoal?.replace("_", " ")} Anda selama 5 menit sebelum tiba.
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </div>
-      ))}
-      <button style={s.btnPrimary} onClick={()=>setStep(2)}>Lanjut — Pilih jadwal</button>
-    </div>
-  )
 
-  // Step 2: Pilih jadwal
-  if (step===2) return (
-    <div>
-      <StepDots/>
-      <div style={s.title}>Pilih tanggal & waktu</div>
-      <input type="date" style={s.input} value={date} onChange={e=>setDate(e.target.value)}
-        min={new Date().toISOString().split("T")[0]}/>
+        {/* Sidebar Summary: Intelligent Analytics */}
+        <div style={{ position: "sticky", top: 100 }}>
+          <div className="card" style={{ border: "none", padding: 32, background: "#fff", boxShadow: "0 15px 40px rgba(0,0,0,0.06)" }}>
+            <div style={{ fontSize: 10, fontWeight: 800, color: "var(--muted)", textTransform: "uppercase", letterSpacing: 1, marginBottom: 28 }}>
+              RINGKASAN KONFIGURASI ELITE
+            </div>
 
-      <div style={{...s.muted,marginBottom:8}}>Waktu tersedia</div>
-      <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginBottom:12}}>
-        {SLOTS.map(sl=>{
-          const taken = TAKEN.includes(sl)
-          const sel   = slot===sl
-          return (
-            <button key={sl} onClick={()=>!taken&&setSlot(sl)} style={{
-              padding:"7px 4px",textAlign:"center",fontSize:12,
-              borderRadius:8,cursor:taken?"not-allowed":"pointer",
-              border: sel?"2px solid #1D9E75":"1px solid #e5e7eb",
-              background: sel?"#1D9E75":taken?"#f3f4f6":"#fff",
-              color: sel?"#fff":taken?"#9ca3af":"#111",
-              textDecoration: taken?"line-through":"none"
-            }}>{sl}</button>
-          )
-        })}
-      </div>
+            {selectedTrainer && (
+              <div style={{ display: "flex", gap: 16, marginBottom: 24, alignItems: "center", padding: "16px", background: "#F8FAFC", borderRadius: 12 }}>
+                <div style={{ width: 48, height: 48, borderRadius: "50%", background: "#1B264F", color: "var(--accent)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 900 }}>
+                  {(selectedTrainer.name || "T").split(" ").filter(Boolean).map(n => n[0]).join("").toUpperCase()}
+                </div>
+                <div>
+                  <div style={{ fontSize: 10, color: "var(--muted)", fontWeight: 700 }}>PELATIH TERPILIH</div>
+                  <div style={{ fontSize: 16, fontWeight: 900 }}>{selectedTrainer.name}</div>
+                  <div style={{ fontSize: 10, color: "var(--accent-blue)", fontWeight: 800 }}>COMPATIBILITY: 98%</div>
+                </div>
+              </div>
+            )}
 
-      <div style={{...s.muted,marginBottom:8}}>Durasi sesi</div>
-      <div style={{display:"flex",gap:6,marginBottom:14}}>
-        {[60,90,120].map(d=>(
-          <button key={d} onClick={()=>setDuration(d)} style={{
-            flex:1,padding:"8px 0",fontSize:12,borderRadius:8,cursor:"pointer",
-            border: duration===d?"2px solid #1D9E75":"1px solid #e5e7eb",
-            background: duration===d?"#1D9E75":"#fff",
-            color: duration===d?"#fff":"#111"
-          }}>{d} menit</button>
-        ))}
-      </div>
+            <div style={{ marginBottom: 20 }}>
+              <div style={{ fontSize: 11, color: "var(--muted)", fontWeight: 700, marginBottom: 8 }}>OPTIMASI SESI</div>
+              <select
+                className="select"
+                value={sessionType}
+                onChange={e => setSessionType(e.target.value)}
+                style={{ background: "#F1F5F9", border: "none", fontWeight: 700, height: 48 }}
+              >
+                {SESSION_TYPES.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
 
-      <div style={{display:"flex",gap:8}}>
-        <button style={s.btnOutline} onClick={()=>setStep(1)}>Kembali</button>
-        <button style={{...s.btnPrimary,flex:2}} disabled={!date} onClick={()=>setStep(3)}>Konfirmasi</button>
-      </div>
-    </div>
-  )
+            <div style={{ marginBottom: 28 }}>
+              <div style={{ fontSize: 11, color: "var(--muted)", fontWeight: 700, marginBottom: 8 }}>CATATAN HABIT ANDA</div>
+              <textarea
+                className="textarea"
+                value={notes}
+                onChange={e => setNotes(e.target.value)}
+                placeholder="Misal: Saya ingin fokus pada compound movements..."
+                style={{ background: "#F1F5F9", border: "none", minHeight: 100, padding: 16 }}
+              />
+            </div>
 
-  // Step 3: Konfirmasi
-  if (step===3) return (
-    <div>
-      <StepDots/>
-      <div style={s.title}>Konfirmasi booking</div>
-      <div style={s.card}>
-        <div style={{display:"flex",alignItems:"center",gap:10,paddingBottom:10,borderBottom:"1px solid #e5e7eb",marginBottom:10}}>
-          <div style={{width:38,height:38,borderRadius:"50%",background:trainer.bg,color:trainer.col,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:500}}>{trainer.init}</div>
-          <div>
-            <div style={{fontSize:13,fontWeight:500,color:"#111"}}>{trainer.name}</div>
-            <div style={s.muted}>{trainer.spec.split(" · ")[0]} Training</div>
+            <div style={{ padding: "24px 0", borderTop: "1px dashed var(--border)", marginBottom: 28 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+                <span style={{ fontSize: 13, color: "var(--muted)", fontWeight: 600 }}>Biaya Sesi Elite</span>
+                <span style={{ fontSize: 13, fontWeight: 800 }}>Rp {total.toLocaleString("id-ID")}</span>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                <span style={{ fontSize: 15, fontWeight: 900 }}>TOTAL</span>
+                <span style={{ fontSize: 24, fontWeight: 900, color: "var(--primary)" }}>Rp {total.toLocaleString("id-ID")}</span>
+              </div>
+            </div>
+
+            <button
+              disabled={!selectedSlot || loading}
+              onClick={handleConfirm}
+              style={{
+                width: "100%", padding: "18px",
+                background: (!selectedSlot || loading) ? "#E2E8F0" : "var(--primary)",
+                color: (!selectedSlot || loading) ? "#64748B" : "var(--accent)",
+                border: "none", borderRadius: 14, fontWeight: 900, cursor: "pointer",
+                transition: "all 0.2s ease",
+                fontSize: 14,
+                letterSpacing: 0.5,
+                boxShadow: (!selectedSlot || loading) ? "none" : "0 10px 20px rgba(27,38,79,0.2)"
+              }}
+            >
+              {loading ? "PROSESING..." : "AMANKAN JADWAL SAYA"}
+            </button>
+            <div style={{ textAlign: "center", marginTop: 16, fontSize: 10, color: "var(--muted)", fontWeight: 600 }}>
+              Sistem akan otomatis menyesuaikan kalender Dashboard Anda.
+            </div>
           </div>
         </div>
-        <table style={{width:"100%",fontSize:12}}>
-          <tbody>
-            <tr><td style={{color:"#6b7280",padding:"4px 0"}}>Tanggal</td><td style={{textAlign:"right",fontWeight:500,color:"#111"}}>{date ? new Date(date).toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"}) : "-"}</td></tr>
-            <tr><td style={{color:"#6b7280",padding:"4px 0"}}>Waktu</td><td style={{textAlign:"right",fontWeight:500,color:"#111"}}>{slot} ({duration} menit)</td></tr>
-            <tr><td style={{color:"#6b7280",padding:"4px 0"}}>Tipe</td><td style={{textAlign:"right"}}><span style={{...s.badge,background:"#E6F1FB",color:"#0C447C"}}>Personal</span></td></tr>
-            <tr style={{borderTop:"1px solid #e5e7eb"}}>
-              <td style={{fontWeight:500,color:"#111",paddingTop:8}}>Total</td>
-              <td style={{textAlign:"right",fontWeight:500,fontSize:15,color:"#111",paddingTop:8}}>Rp {trainer.price.toLocaleString("id-ID")}</td>
-            </tr>
-          </tbody>
-        </table>
       </div>
-      <textarea style={{...s.input,height:80,resize:"none",marginBottom:12}}
-        placeholder="Catatan untuk trainer (opsional)..."
-        value={notes} onChange={e=>setNotes(e.target.value)}/>
-      <div style={{display:"flex",gap:8}}>
-        <button style={s.btnOutline} onClick={()=>setStep(2)}>Kembali</button>
-        <button style={{...s.btnPrimary,flex:2}} onClick={()=>setStep(4)}>Konfirmasi booking</button>
-      </div>
-    </div>
-  )
-
-  // Step 4: Sukses
-  return (
-    <div style={{textAlign:"center",padding:"40px 0"}}>
-      <div style={{width:56,height:56,background:"#E1F5EE",borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 16px"}}>
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="#1D9E75"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-      </div>
-      <div style={{fontSize:18,fontWeight:500,color:"#111",marginBottom:6}}>Booking berhasil!</div>
-      <div style={{fontSize:13,color:"#6b7280",marginBottom:24}}>{trainer.name} · {date} · {slot}</div>
-      <button style={{...s.btnPrimary,width:"auto",padding:"10px 28px"}} onClick={()=>navigate("/dashboard")}>Lihat di dashboard</button>
     </div>
   )
 }

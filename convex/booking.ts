@@ -5,13 +5,21 @@ import { v } from "convex/values";
 export const getMyBookings = query({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
-    return await ctx.db
+    const bookings = await ctx.db
       .query("bookings")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
       .order("desc")
       .collect();
+
+    return await Promise.all(
+      bookings.map(async (b) => ({
+        ...b,
+        trainer: await ctx.db.get(b.trainerId),
+      }))
+    );
   },
 });
+
 
 // Buat booking baru
 export const createBooking = mutation({
@@ -59,3 +67,40 @@ export const updateBookingStatus = mutation({
     await ctx.db.patch(args.bookingId, { status: args.status });
   },
 });
+
+// GET list semua booking untuk panel admin
+export const getAllBookings = query({
+  handler: async (ctx) => {
+    const bookings = await ctx.db.query("bookings").order("desc").collect();
+    return await Promise.all(
+      bookings.map(async (b) => ({
+        ...b,
+        trainer: await ctx.db.get(b.trainerId),
+        user: await ctx.db.get(b.userId),
+      }))
+    );
+  },
+});
+
+export const getUpcomingBooking = query({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const now = new Date().toISOString().split("T")[0];
+    const booking = await ctx.db
+      .query("bookings")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .filter((q) => q.and(
+        q.gte(q.field("date"), now),
+        q.neq(q.field("status"), "cancelled")
+      ))
+      .first();
+
+    if (!booking) return null;
+
+    return {
+      ...booking,
+      trainer: await ctx.db.get(booking.trainerId),
+    };
+  },
+});
+

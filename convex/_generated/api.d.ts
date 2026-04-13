@@ -9,6 +9,11 @@
  */
 
 import type * as booking from "../booking.js";
+import type * as chat from "../chat.js";
+import type * as cleanup from "../cleanup.js";
+import type * as trainers from "../trainers.js";
+import type * as users from "../users.js";
+import type * as workouts from "../workouts.js";
 
 import type {
   ApiFromModules,
@@ -18,6 +23,11 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   booking: typeof booking;
+  chat: typeof chat;
+  cleanup: typeof cleanup;
+  trainers: typeof trainers;
+  users: typeof users;
+  workouts: typeof workouts;
 }>;
 
 /**
