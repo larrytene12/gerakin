@@ -3,11 +3,14 @@ import { v } from "convex/values";
 
 // GET semua booking milik user
 export const getMyBookings = query({
-  args: { userId: v.id("users") },
+  args: { userId: v.string() },
   handler: async (ctx, args) => {
+    const userId = ctx.db.normalizeId("users", args.userId);
+    if (!userId) return [];
+
     const bookings = await ctx.db
       .query("bookings")
-      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .withIndex("by_user", (q) => q.eq("userId", userId))
       .order("desc")
       .collect();
 
@@ -24,8 +27,8 @@ export const getMyBookings = query({
 // Buat booking baru
 export const createBooking = mutation({
   args: {
-    userId: v.id("users"),
-    trainerId: v.id("trainers"),
+    userId: v.string(),
+    trainerId: v.string(),
     date: v.string(),
     timeSlot: v.string(),
     duration: v.number(),
@@ -34,13 +37,19 @@ export const createBooking = mutation({
     price: v.number(),
   },
   handler: async (ctx, args) => {
+    const userId = ctx.db.normalizeId("users", args.userId);
+    const trainerId = ctx.db.normalizeId("trainers", args.trainerId);
+
+    if (!userId) throw new Error("ID Pengguna tidak valid");
+    if (!trainerId) throw new Error("ID Trainer tidak valid");
+
     // Cek konflik jadwal
     const conflict = await ctx.db
       .query("bookings")
       .withIndex("by_date", (q) => q.eq("date", args.date))
       .filter((q) =>
         q.and(
-          q.eq(q.field("trainerId"), args.trainerId),
+          q.eq(q.field("trainerId"), trainerId),
           q.eq(q.field("timeSlot"), args.timeSlot),
           q.neq(q.field("status"), "cancelled")
         )
@@ -50,7 +59,14 @@ export const createBooking = mutation({
     if (conflict) throw new Error("Jadwal sudah terisi!");
 
     return await ctx.db.insert("bookings", {
-      ...args,
+      userId,
+      trainerId,
+      date: args.date,
+      timeSlot: args.timeSlot,
+      duration: args.duration,
+      sessionType: args.sessionType,
+      notes: args.notes,
+      price: args.price,
       status: "pending",
       createdAt: Date.now(),
     });
@@ -83,12 +99,15 @@ export const getAllBookings = query({
 });
 
 export const getUpcomingBooking = query({
-  args: { userId: v.id("users") },
+  args: { userId: v.string() },
   handler: async (ctx, args) => {
+    const userId = ctx.db.normalizeId("users", args.userId);
+    if (!userId) return null;
+
     const now = new Date().toISOString().split("T")[0];
     const booking = await ctx.db
       .query("bookings")
-      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .withIndex("by_user", (q) => q.eq("userId", userId))
       .filter((q) => q.and(
         q.gte(q.field("date"), now),
         q.neq(q.field("status"), "cancelled")

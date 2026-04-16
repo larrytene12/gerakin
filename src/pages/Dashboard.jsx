@@ -13,8 +13,9 @@ const STATUS_CFG = {
 
 export default function Dashboard({ user }) {
   const navigate = useNavigate()
-  const bookings = useQuery(api.booking.getMyBookings, { userId: user?._id || user?.id }) || []
-  const logs = useQuery(api.workouts.getUserWorkouts, { userId: user?._id }) || []
+  const userId = user?._id || user?.id
+  const bookings = useQuery(api.booking.getMyBookings, userId ? { userId } : "skip") || []
+  const logs = useQuery(api.workouts.getUserWorkouts, userId ? { userId } : "skip") || []
 
   const [tab, setTab] = useState("semua")
   const filtered = tab === "semua" ? bookings : bookings.filter(b => b.status === tab)
@@ -187,7 +188,10 @@ export default function Dashboard({ user }) {
               {points > 500 ? "Consistency Anda di atas rata-rata! Mempertahankan ritme ini akan membawa Anda ke rank SPARTAN dalam 2 minggu." :
                 "Lakukan 1 log latihan lagi hari ini untuk membuka badge 'Consistency Warrior'."}
             </p>
-            <button style={{ width: "100%", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: "#fff", padding: "10px", borderRadius: 8, fontSize: 10, fontWeight: 800, cursor: "pointer" }}>
+            <button 
+              onClick={() => navigate("/analysis")}
+              style={{ width: "100%", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: "#fff", padding: "10px", borderRadius: 8, fontSize: 10, fontWeight: 800, cursor: "pointer" }}
+            >
               LIHAT ANALISA LENGKAP
             </button>
           </div>

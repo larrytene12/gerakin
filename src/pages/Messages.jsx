@@ -8,8 +8,9 @@ export default function Messages({ user }) {
     const scrollRef = useRef(null)
 
     const trainers = useQuery(api.trainers.getActiveTrainers) || []
-    const messages = useQuery(api.chat.getMessages, activeChat ? {
-        userId: user?._id || user?.id,
+    const currentUserId = user?._id || user?.id
+    const messages = useQuery(api.chat.getMessages, (activeChat && currentUserId) ? {
+        userId: currentUserId,
         otherId: activeChat._id
     } : "skip") || []
 
@@ -29,7 +30,7 @@ export default function Messages({ user }) {
         setInputText("")
 
         await sendMessage({
-            senderId: user?._id,
+            senderId: currentUserId,
             receiverId: activeChat._id,
             text: text
         })

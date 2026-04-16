@@ -44,11 +44,14 @@ export const createWorkout = mutation({
 });
 
 export const getUserWorkouts = query({
-    args: { userId: v.id("users") },
+    args: { userId: v.string() },
     handler: async (ctx, args) => {
+        const userId = ctx.db.normalizeId("users", args.userId);
+        if (!userId) return [];
+
         const workouts = await ctx.db
             .query("workouts")
-            .withIndex("by_user", (q) => q.eq("userId", args.userId))
+            .withIndex("by_user", (q) => q.eq("userId", userId))
             .order("desc")
             .collect();
 

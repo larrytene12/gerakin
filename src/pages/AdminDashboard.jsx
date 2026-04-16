@@ -40,6 +40,10 @@ export default function AdminDashboard() {
                     <div style={{ width: 60, height: 6, background: "var(--accent)", marginTop: 16, borderRadius: 3 }} />
                 </div>
                 <div style={{ textAlign: "right" }}>
+                    <button 
+                        onClick={() => window.location.href="/"}
+                        style={{ border: "1px solid var(--border)", background: "#fff", padding: "8px 16px", borderRadius: 8, fontSize: 11, fontWeight: 800, cursor: "pointer", marginBottom: 12 }}
+                    >KEMBALI KE BERANDA</button>
                     <div style={{ fontSize: 11, fontWeight: 800, color: "var(--muted)", letterSpacing: 1, marginBottom: 4 }}>TOTAL OMSET PLATFORM</div>
                     <div style={{ fontSize: 32, fontWeight: 900, color: "var(--primary)" }}>Rp {totalRevenue.toLocaleString("id-ID")}</div>
                 </div>
@@ -143,7 +147,7 @@ export default function AdminDashboard() {
                                 </div>
                                 <div style={{ flex: 1 }}>
                                     <div style={{ fontSize: 14, fontWeight: 800 }}>{u.name}</div>
-                                    <div style={{ fontSize: 11, color: "var(--muted)" }}>{u.points || 0} Elite Points · {u.role.toUpperCase()}</div>
+                                    <div style={{ fontSize: 11, color: "var(--muted)" }}>{u.points || 0} Elite Points · {(u.role || "user").toUpperCase()}</div>
                                 </div>
                                 {u.role === "admin" && <span style={{ fontSize: 16 }}>🛡️</span>}
                             </div>

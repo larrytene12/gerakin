@@ -1,7 +1,7 @@
 import { useQuery } from "convex/react"
 import { api } from "../../convex/_generated/api"
-import { useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useState, useEffect } from "react"
+import { useNavigate, useLocation } from "react-router-dom"
 
 const FILTERS = ["Semua", "Strength", "HIIT", "Yoga", "CrossFit", "Cardio", "Boxing"]
 
@@ -114,10 +114,17 @@ function StarRating({ rating }) {
 
 export default function Trainers() {
   const navigate = useNavigate()
+  const location = useLocation()
   const trainersData = useQuery(api.trainers.getActiveTrainers) || []
   const [filter, setFilter] = useState("Semua")
-  const [search, setSearch] = useState("")
+  const [search, setSearch] = useState(location.state?.search || "")
   const [bookmarked, setBookmarked] = useState({})
+
+  useEffect(() => {
+    if (location.state?.search !== undefined) {
+      setSearch(location.state.search)
+    }
+  }, [location.state])
 
   // Merge DB trainers with static ones (for display with photos)
   const merged = trainersData.length > 0

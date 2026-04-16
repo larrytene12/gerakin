@@ -82,4 +82,24 @@ export default defineSchema({
     reps: v.number(),
     weight: v.number(), // in kg
   }).index("by_workout", ["workoutId"]),
+
+  // Notification System
+  notifications: defineTable({
+    userId: v.id("users"),
+    title: v.string(),
+    description: v.string(),
+    type: v.string(), // 'booking', 'message', 'achievement', 'ai'
+    isRead: v.boolean(),
+    createdAt: v.number(),
+  }).index("by_user", ["userId"]),
+
+  // AI Generated Insights
+  ai_insights: defineTable({
+    userId: v.id("users"),
+    category: v.string(), // 'consistency', 'strength', 'recovery'
+    title: v.string(),
+    content: v.string(),
+    severity: v.string(), // 'info', 'warning', 'positive'
+    createdAt: v.number(),
+  }).index("by_user", ["userId"]),
 });

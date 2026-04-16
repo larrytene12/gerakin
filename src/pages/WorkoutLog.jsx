@@ -27,16 +27,22 @@ export default function WorkoutLog({ user }) {
     }
 
     const handleSave = async () => {
+        const validExercises = exercises.filter(e => e.name.trim() !== "")
+        if (validExercises.length === 0) {
+            alert("Harap isi minimal 1 gerakan latihan!")
+            return
+        }
+
         setLoading(true)
         try {
             await createWorkout({
-                userId: user._id,
+                userId: user?._id || user?.id,
                 bookingId: bookingId,
                 date: new Date().toISOString().split("T")[0],
                 title,
                 intensity: parseInt(intensity),
                 duration: 90,
-                exercises: exercises.filter(e => e.name.trim() !== "")
+                exercises: validExercises
             })
             alert("Workout Log tersimpan! +50 Elite Points ditambahkan.")
             navigate("/dashboard")

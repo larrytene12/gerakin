@@ -36,11 +36,18 @@ export const seedTrainers = mutation({
         ];
 
         for (const acc of accounts) {
-            const exists = await ctx.db.query("users").withIndex("by_email", q => q.eq("email", acc.email)).first();
-            if (!exists) {
+            const existing = await ctx.db.query("users").withIndex("by_email", q => q.eq("email", acc.email)).first();
+            if (!existing) {
                 await ctx.db.insert("users", {
                     ...acc,
                     createdAt: Date.now(),
+                });
+            } else {
+                // Pastikan password akun demo selalu sesuai dengan dokumentasi
+                await ctx.db.patch(existing._id, {
+                    password: acc.password,
+                    role: acc.role,
+                    name: acc.name
                 });
             }
         }

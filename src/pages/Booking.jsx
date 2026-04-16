@@ -157,9 +157,15 @@ export default function Booking({ user }) {
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: 32, alignItems: "start" }}>
+      <div style={{ 
+        display: "flex", 
+        flexWrap: "wrap",
+        gap: 32, 
+        alignItems: "start",
+        width: "100%"
+      }}>
         {/* Main Content */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+        <div style={{ flex: "1 1 600px", display: "flex", flexDirection: "column", gap: 24, minWidth: 0 }}>
 
           {/* Trainer Selector Overlay with AI Magic */}
           <div className="card" style={{ border: "none", background: "linear-gradient(135deg, #fff 0%, #F8FAFC 100%)" }}>
@@ -170,7 +176,14 @@ export default function Booking({ user }) {
               <span style={{ fontSize: 10, fontWeight: 900, color: "var(--accent-blue)" }}>BERBASIS TARGET & LEVEL</span>
             </div>
 
-            <div style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 10 }}>
+            <div style={{ 
+              display: "flex", 
+              gap: 12, 
+              overflowX: "auto", 
+              paddingBottom: 10,
+              scrollbarWidth: "none",
+              msOverflowStyle: "none"
+            }}>
               {trainers.map(t => {
                 const isRecommended = recommendedTrainers.some(rt => rt._id === t._id)
                 return (
@@ -326,7 +339,7 @@ export default function Booking({ user }) {
         </div>
 
         {/* Sidebar Summary: Intelligent Analytics */}
-        <div style={{ position: "sticky", top: 100 }}>
+        <div style={{ flex: "0 1 340px", position: "sticky", top: 80, minWidth: 320 }}>
           <div className="card" style={{ border: "none", padding: 32, background: "#fff", boxShadow: "0 15px 40px rgba(0,0,0,0.06)" }}>
             <div style={{ fontSize: 10, fontWeight: 800, color: "var(--muted)", textTransform: "uppercase", letterSpacing: 1, marginBottom: 28 }}>
               RINGKASAN KONFIGURASI ELITE
